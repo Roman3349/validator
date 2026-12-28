@@ -19,21 +19,25 @@ use Symfony\Component\Translation\Translator;
 use Symfony\Component\Validator\Mapping\Loader\LoaderChain;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Tester\Assert;
+use Tests\Fixtures\DummyLoader;
+use Tests\Fixtures\DummyObjectInitializer;
+use Tests\Fixtures\DummyServiceFactory;
 
 require __DIR__ . '/../bootstrap.php';
 
 /**
  * @param mixed[] $config
+ * @param mixed[] $services
  */
-function createContainer(array $config, ?string $key = null): Container
+function createContainer(array $config, ?string $key = null, array $services = []): Container
 {
 	$tempDir = Environment::getTestDir();
 	$loader = new ContainerLoader($tempDir, true);
 
-	$containerClass = $loader->load(static function (Compiler $compiler) use ($tempDir, $config): void {
+	$containerClass = $loader->load(static function (Compiler $compiler) use ($tempDir, $config, $services): void {
 		$compiler->addExtension('validator', new ValidatorExtension());
 		$compiler->addConfig(['parameters' => ['tempDir' => $tempDir], 'validator' => $config]);
-		$compiler->addConfig(['services' => [new Statement(Translator::class, ['en'])]]);
+		$compiler->addConfig(['services' => [new Statement(Translator::class, ['en']), ...$services]]);
 	}, $key);
 
 	return new $containerClass();
@@ -198,4 +202,80 @@ Toolkit::test(function (): void {
 	assertValidatorBuilderProperty($container, 'translator', static function ($value): void {
 		Assert::type(IdentityTranslator::class, $value);
 	});
+});
+
+// testReferencedServices
+Toolkit::test(function (): void {
+	$container = createContainer([
+		'cache' => '@' . NullAdapter::class,
+		'loaders' => ['@' . LoaderChain::class],
+		'objectInitializers' => ['@' . DummyObjectInitializer::class],
+		'translation' => [
+			'translator' => '@' . IdentityTranslator::class,
+		],
+	], 'testReferencedServices', [
+		NullAdapter::class,
+		new Statement(LoaderChain::class, [[]]),
+		DummyObjectInitializer::class,
+		IdentityTranslator::class,
+	]);
+
+	assertValidatorBuilderProperty($container, 'mappingCache', static function ($value) use ($container): void {
+		Assert::same($container->getByType(NullAdapter::class), $value);
+	});
+	assertValidatorBuilderProperty($container, 'loaders', static function ($value) use ($container): void {
+		Assert::same([$container->getByType(LoaderChain::class)], $value);
+	});
+	assertValidatorBuilderProperty($container, 'initializers', static function ($value) use ($container): void {
+		Assert::same([$container->getByType(DummyObjectInitializer::class)], $value);
+	});
+	assertValidatorBuilderProperty($container, 'translator', static function ($value) use ($container): void {
+		Assert::same($container->getByType(IdentityTranslator::class), $value);
+	});
+});
+
+// testServiceForms
+Toolkit::test(function (): void {
+	$services = [
+		'cache' => NullAdapter::class,
+		'loader' => DummyLoader::class,
+		'initializer' => DummyObjectInitializer::class,
+		'translator' => IdentityTranslator::class,
+	];
+	$methods = [
+		'cache' => '@factory::createCache',
+		'loader' => '@factory::createLoader',
+		'initializer' => '@factory::createObjectInitializer',
+		'translator' => '@factory::createTranslator',
+	];
+
+	// [services in config, whether registered services are used]
+	$forms = [
+		'className' => [$services, false],
+		'statement' => [array_map(static fn (string $class): Statement => new Statement($class), $services), false],
+		'method' => [$methods, false],
+		'methodStatement' => [array_map(static fn (string $method): Statement => new Statement($method), $methods), false],
+		'serviceName' => [array_combine(array_keys($services), array_map(static fn (string $name): string => '@' . $name, array_keys($services))), true],
+	];
+
+	foreach ($forms as $form => [$config, $registered]) {
+		$container = createContainer([
+			'cache' => $config['cache'],
+			'loaders' => [$config['loader']],
+			'objectInitializers' => [$config['initializer']],
+			'translation' => ['translator' => $config['translator']],
+		], 'testServiceForms.' . $form, $services + ['factory' => DummyServiceFactory::class]);
+
+		foreach (['mappingCache' => 'cache', 'loaders' => 'loader', 'initializers' => 'initializer', 'translator' => 'translator'] as $property => $name) {
+			assertValidatorBuilderProperty($container, $property, static function ($value) use ($container, $services, $name, $form, $registered): void {
+				if (is_array($value)) {
+					Assert::count(1, $value, $form);
+					$value = $value[0];
+				}
+
+				Assert::type($services[$name], $value, $form);
+				Assert::same($registered, $container->getService($name) === $value, $form . ' ' . $name);
+			});
+		}
+	}
 });

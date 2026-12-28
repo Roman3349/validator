@@ -16,6 +16,8 @@ use Symfony\Component\Validator\ValidatorBuilder;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use function assert;
 use function is_string;
+use function str_contains;
+use function str_starts_with;
 
 /**
  * @property stdClass $config
@@ -98,7 +100,7 @@ final class ValidatorExtension extends CompilerExtension
 			);
 
 		} elseif (is_string($this->config->cache)) {
-			$cache = new Statement($this->config->cache);
+			$cache = $this->createStatement($this->config->cache);
 
 		} else {
 			$cache = new Statement(ArrayAdapter::class);
@@ -111,7 +113,7 @@ final class ValidatorExtension extends CompilerExtension
 	{
 		foreach ($this->config->loaders as $loader) {
 			if (is_string($loader)) {
-				$loader = new Statement($loader);
+				$loader = $this->createStatement($loader);
 			}
 
 			$validatorBuilder->addSetup('addLoader', [$loader]);
@@ -122,7 +124,7 @@ final class ValidatorExtension extends CompilerExtension
 	{
 		foreach ($this->config->objectInitializers as $objectInitializer) {
 			if (is_string($objectInitializer)) {
-				$objectInitializer = new Statement($objectInitializer);
+				$objectInitializer = $this->createStatement($objectInitializer);
 			}
 
 			$validatorBuilder->addSetup('addObjectInitializer', [$objectInitializer]);
@@ -143,7 +145,7 @@ final class ValidatorExtension extends CompilerExtension
 			$translator = $this->config->translation->translator;
 
 			if (is_string($translator)) {
-				$translator = new Statement($translator);
+				$translator = $this->createStatement($translator);
 			}
 
 			$validatorBuilder->addSetup('setTranslator', [$translator]);
@@ -159,6 +161,11 @@ final class ValidatorExtension extends CompilerExtension
 
 			return;
 		}
+	}
+
+	private function createStatement(string $service): Statement|string
+	{
+		return str_starts_with($service, '@') && !str_contains($service, '::') ? $service : new Statement($service);
 	}
 
 }
