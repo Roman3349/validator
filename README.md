@@ -2,7 +2,7 @@
 
 <p align=center>
   <a href="https://github.com/contributte/validator/actions"><img src="https://badgen.net/github/checks/contributte/validator/master?cache=300"></a>
-  <a href="https://coveralls.io/r/contributte/validator"><img src="https://badgen.net/coveralls/c/github/contributte/validator?cache=300"></a>
+  <a href="https://codecov.io/gh/contributte/validator"><img src="https://badgen.net/codecov/c/github/contributte/validator"></a>
   <a href="https://packagist.org/packages/contributte/validator"><img src="https://badgen.net/packagist/dm/contributte/validator"></a>
   <a href="https://packagist.org/packages/contributte/validator"><img src="https://badgen.net/packagist/v/contributte/validator"></a>
 </p>
